@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Railway Reservation Simulation – R.Arathana</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Space+Mono:wght@400;700&family=Noto+Sans:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --rail-dark:   #0a0e1a;
+    --rail-mid:    #111827;
+    --rail-card:   #161d2f;
+    --rail-border: #1e2d4a;
+    --accent-gold: #f0a500;
+    --accent-teal: #00d4b1;
+    --accent-red:  #e84141;
+    --accent-blue: #3b82f6;
+    --text-main:   #e8edf5;
+    --text-sub:    #7b8fad;
+    --track-line:  rgba(240,165,0,0.15);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--rail-dark);
+    color: var(--text-main);
+    font-family: 'Noto Sans', sans-serif;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ── TRACK BACKGROUND ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      repeating-linear-gradient(90deg,
+        transparent 0px, transparent 119px,
+        var(--track-line) 119px, var(--track-line) 121px),
+      repeating-linear-gradient(180deg,
+        transparent 0px, transparent 59px,
+        var(--track-line) 59px, var(--track-line) 61px);
+    pointer-events: none;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    position: relative; z-index: 1;
+    padding: 60px 24px 40px;
+    text-align: center;
+    background: linear-gradient(180deg, #0d1525 0%, transparent 100%);
+    border-bottom: 2px solid var(--rail-border);
+    overflow: hidden;
+  }
+  .hero::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-gold), var(--accent-teal), transparent);
+    animation: scanline 3s linear infinite;
+  }
+  @keyframes scanline { 0%{opacity:0.4} 50%{opacity:1} 100%{opacity:0.4} }
+
+  .hero-tag {
+    display: inline-block;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--accent-gold);
+    border: 1px solid var(--accent-gold);
+    padding: 4px 16px;
+    margin-bottom: 20px;
+    animation: fadeUp 0.6s ease both;
+  }
+  .hero h1 {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: clamp(2rem, 6vw, 4rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 2px;
+    background: linear-gradient(135deg, #f0a500 0%, #fff 50%, #00d4b1 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: fadeUp 0.7s ease 0.1s both;
+  }
+  .hero-sub {
+    font-size: 13px; color: var(--text-sub); margin-top: 10px;
+    font-family: 'Space Mono', monospace; letter-spacing: 1px;
+    animation: fadeUp 0.7s ease 0.2s both;
+  }
+
+  /* train animation */
+  .train-track {
+    position: relative; height: 48px; margin: 30px auto;
+    max-width: 700px; overflow: hidden;
+  }
+  .train-rail {
+    position: absolute; bottom: 10px; left: 0; right: 0;
+    height: 3px;
+    background: repeating-linear-gradient(90deg,
+      var(--accent-gold) 0px, var(--accent-gold) 20px,
+      transparent 20px, transparent 30px);
+  }
+  .train {
+    position: absolute; bottom: 13px; left: -180px;
+    font-size: 28px; white-space: nowrap;
+    animation: trainRun 6s linear infinite;
+  }
+  @keyframes trainRun { 0%{left:-180px} 100%{left:110%} }
+
+  /* ── KPI STRIP ── */
+  .kpi-strip {
+    position: relative; z-index: 1;
+    display: flex; flex-wrap: wrap; gap: 12px;
+    justify-content: center;
+    padding: 24px 20px;
+  }
+  .kpi {
+    background: var(--rail-card);
+    border: 1px solid var(--rail-border);
+    border-top: 2px solid var(--accent-gold);
+    padding: 18px 28px;
+    min-width: 140px;
+    text-align: center;
+    animation: fadeUp 0.6s ease both;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .kpi:hover { transform: translateY(-4px); border-color: var(--accent-gold); }
+  .kpi-val {
+    font-family: 'Rajdhani', sans-serif; font-size: 2rem; font-weight: 700;
+    color: var(--accent-gold);
+  }
+  .kpi-label { font-size: 11px; color: var(--text-sub); margin-top: 2px; letter-spacing: 1px; }
+
+  /* ── SECTION ── */
+  .section {
+    position: relative; z-index: 1;
+    max-width: 1200px; margin: 0 auto;
+    padding: 0 20px 60px;
+  }
+  .section-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.4rem; font-weight: 700; letter-spacing: 3px;
+    color: var(--accent-gold);
+    border-left: 4px solid var(--accent-gold);
+    padding-left: 14px;
+    margin-bottom: 24px; margin-top: 40px;
+  }
+  .section-title span { color: var(--text-sub); font-size: 0.9rem; font-weight: 400; }
+
+  /* ── CHART GRID ── */
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .chart-grid.triple { grid-template-columns: 1fr 1fr 1fr; }
+  .chart-grid.full   { grid-template-columns: 1fr; }
+  @media(max-width:768px){
+    .chart-grid, .chart-grid.triple { grid-template-columns: 1fr; }
+  }
+
+  .chart-card {
+    background: var(--rail-card);
+    border: 1px solid var(--rail-border);
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .chart-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+  }
+  .chart-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent-gold), var(--accent-teal));
+  }
+  .chart-title {
+    font-family: 'Rajdhani', sans-serif; font-size: 1rem; font-weight: 600;
+    color: var(--text-main); letter-spacing: 1px; margin-bottom: 16px;
+  }
+  .chart-title .badge {
+    font-size: 10px; background: var(--accent-gold); color: #000;
+    padding: 2px 8px; font-family: 'Space Mono', monospace;
+    margin-left: 8px; vertical-align: middle;
+  }
+  .chart-wrap { position: relative; height: 260px; }
+  .chart-wrap.tall { height: 340px; }
+
+  /* ── HEATMAP ── */
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: 120px repeat(5, 1fr);
+    gap: 3px; font-size: 11px;
+  }
+  .hm-label {
+    display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 8px; color: var(--text-sub);
+    font-family: 'Space Mono', monospace; font-size: 10px;
+  }
+  .hm-cell {
+    aspect-ratio: 1.4; display: flex; align-items: center; justify-content: center;
+    font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700;
+    border-radius: 2px; cursor: default;
+    transition: transform 0.15s;
+  }
+  .hm-cell:hover { transform: scale(1.15); z-index: 10; position: relative; }
+  .hm-header {
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
+    font-family: 'Space Mono', monospace; font-size: 9px; color: var(--text-sub);
+    text-align: center; line-height: 1.2;
+  }
+
+  /* ── CLASS TABLE ── */
+  .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .data-table th {
+    background: rgba(240,165,0,0.12); color: var(--accent-gold);
+    font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 1px;
+    padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--rail-border);
+  }
+  .data-table td {
+    padding: 9px 14px; border-bottom: 1px solid rgba(30,45,74,0.6);
+    color: var(--text-main);
+  }
+  .data-table tr:hover td { background: rgba(240,165,0,0.05); }
+  .badge-pill {
+    display: inline-block; padding: 2px 10px; font-size: 10px;
+    font-family: 'Space Mono', monospace; border-radius: 20px;
+  }
+  .bg-green  { background: rgba(0,212,177,0.2); color: var(--accent-teal); }
+  .bg-yellow { background: rgba(240,165,0,0.2); color: var(--accent-gold); }
+  .bg-red    { background: rgba(232,65,65,0.2);  color: var(--accent-red); }
+
+  /* ── OCCUPANCY BAR ── */
+  .occ-bar { display: flex; flex-direction: column; gap: 10px; }
+  .occ-row { display: flex; align-items: center; gap: 10px; }
+  .occ-month {
+    width: 36px; font-family: 'Space Mono', monospace; font-size: 11px;
+    color: var(--text-sub); flex-shrink: 0;
+  }
+  .occ-track {
+    flex: 1; height: 18px; background: rgba(30,45,74,0.8);
+    border-radius: 2px; overflow: hidden; position: relative;
+  }
+  .occ-fill {
+    height: 100%; border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent-gold), var(--accent-teal));
+    transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+    width: 0;
+  }
+  .occ-val {
+    width: 44px; font-family: 'Space Mono', monospace; font-size: 11px;
+    color: var(--accent-gold); text-align: right; flex-shrink: 0;
+  }
+
+  /* ── SCATTER ── */
+  .scatter-svg { width: 100%; height: 260px; }
+
+  /* ── 3D SCATTER (CSS3D sim) ── */
+  .plot3d-wrap {
+    position: relative; height: 300px;
+    background: var(--rail-dark); overflow: hidden;
+  }
+  .plot3d-svg { width: 100%; height: 100%; }
+
+  /* ── FOOTER ── */
+  footer {
+    position: relative; z-index: 1; text-align: center;
+    padding: 30px; border-top: 1px solid var(--rail-border);
+    font-family: 'Space Mono', monospace; font-size: 11px;
+    color: var(--text-sub); letter-spacing: 1px;
+  }
+  footer span { color: var(--accent-gold); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* animated number */
+  .kpi-val[data-target] { opacity: 0; animation: fadeUp 0.6s ease 0.4s both; }
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-tag">ASSIGNMENT 5 · DATA VISUALIZATION · PYTHON</div>
+  <h1>Railway Reservation<br>Simulation</h1>
+  <div class="hero-sub">R.Arathana &nbsp;|&nbsp; Reg: 2117250020030 &nbsp;|&nbsp; Matplotlib &amp; Seaborn</div>
+  <div class="train-track">
+    <div class="train-rail"></div>
+    <div class="train">🚂🚃🚃🚃🚃</div>
+  </div>
+</div>
+
+<!-- KPI STRIP -->
+<div class="kpi-strip" id="kpiStrip">
+  <div class="kpi"><div class="kpi-val" data-target="92300">0</div><div class="kpi-label">Total Bookings</div></div>
+  <div class="kpi"><div class="kpi-val" data-target="7200">0</div><div class="kpi-label">Cancellations</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiRev" data-target="32000000">₹0</div><div class="kpi-label">Total Revenue</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiPass" data-target="221100">0</div><div class="kpi-label">Total Passengers</div></div>
+  <div class="kpi"><div class="kpi-val" data-target="4680">0</div><div class="kpi-label">Waitlisted</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiOcc">90.1%</div><div class="kpi-label">Avg Occupancy</div></div>
+</div>
+
+<div class="section">
+
+  <!-- ── CHARTS ROW 1 ── -->
+  <div class="section-title">01 · LINE PLOT <span>Monthly Bookings vs Cancellations</span></div>
+  <div class="chart-grid full">
+    <div class="chart-card">
+      <div class="chart-title">Monthly Bookings vs Cancellations Trend <span class="badge">LINE</span></div>
+      <div class="chart-wrap"><canvas id="c_line"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── ROW 2 ── -->
+  <div class="section-title">02–03 · SCATTER &amp; HISTOGRAM</div>
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">Average Fare vs Bookings <span class="badge">SCATTER</span></div>
+      <div class="chart-wrap"><canvas id="c_scatter"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Revenue Distribution <span class="badge">HISTOGRAM</span></div>
+      <div class="chart-wrap"><canvas id="c_hist"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── ROW 3 ── -->
+  <div class="section-title">04–05 · DENSITY &amp; BAR</div>
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">Density – Bookings Distribution <span class="badge">KDE</span></div>
+      <div class="chart-wrap"><canvas id="c_density"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Revenue by Train Class <span class="badge">BAR</span></div>
+      <div class="chart-wrap"><canvas id="c_bar"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── ROW 4 ── -->
+  <div class="section-title">06 · PIE CHART <span>Bookings by Train Class</span></div>
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">Bookings Share by Train Class <span class="badge">PIE</span></div>
+      <div class="chart-wrap"><canvas id="c_pie"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Count of Months per Class <span class="badge">COUNT</span></div>
+      <div class="chart-wrap"><canvas id="c_count"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── OCCUPANCY (SUBPLOT equivalent) ── -->
+  <div class="section-title">07 · SUBPLOTS <span>Passenger Trend &amp; Occupancy Rate</span></div>
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">Monthly Passenger Trend <span class="badge">LINE</span></div>
+      <div class="chart-wrap"><canvas id="c_pass"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Monthly Occupancy Rate (%) <span class="badge">ANIMATED</span></div>
+      <div class="occ-bar" id="occBars" style="padding-top:8px"></div>
+    </div>
+  </div>
+
+  <!-- ── HEATMAP ── -->
+  <div class="section-title">08 · HEATMAP <span>Reservation Parameters Correlation</span></div>
+  <div class="chart-grid full">
+    <div class="chart-card">
+      <div class="chart-title">Sales Parameters Correlation Heatmap <span class="badge">HEATMAP</span></div>
+      <div id="heatmapContainer"></div>
+    </div>
+  </div>
+
+  <!-- ── DATA TABLE ── -->
+  <div class="section-title">09 · DATA TABLE <span>Monthly Reservation Summary</span></div>
+  <div class="chart-grid full">
+    <div class="chart-card">
+      <div class="chart-title">Complete Monthly Data <span class="badge">TABLE</span></div>
+      <div style="overflow-x:auto">
+        <table class="data-table" id="dataTable"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 3D PLOT ── -->
+  <div class="section-title">10 · 3D PLOT <span>Fare × Bookings × Revenue</span></div>
+  <div class="chart-grid full">
+    <div class="chart-card">
+      <div class="chart-title">3D Railway Reservation Data Visualization <span class="badge">3D</span></div>
+      <div class="plot3d-wrap">
+        <svg id="svg3d" class="plot3d-svg"></svg>
+      </div>
+      <div style="text-align:center;margin-top:10px;font-family:'Space Mono',monospace;font-size:11px;color:var(--text-sub)">
+        ← Hover dots to inspect · Axes: X=Avg Fare · Y=Bookings · Z=Revenue →
+      </div>
+    </div>
+  </div>
+
+</div><!-- /section -->
+
+<footer>
+  <p>Railway Reservation Simulation &nbsp;|&nbsp; <span>R.Arathana</span> &nbsp;|&nbsp; Reg: <span>2117250020030</span> &nbsp;|&nbsp; Assignment 5</p>
+  <p style="margin-top:6px">Data Visualization using Matplotlib &amp; Seaborn · Replicated as Interactive Web Dashboard</p>
+</footer>
+
+<script>
+/* ═══════════════════════════════════════════
+   DATA
+═══════════════════════════════════════════ */
+const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const bookings      = [3200,3800,4500,5200,6100,7800,9500,10200,7600,5800,6900,9800];
+const cancellations = [320,400,450,480,550,620,780,850,700,520,630,920];
+const revenue       = [1280000,1520000,1800000,2080000,2440000,3120000,3800000,4080000,3040000,2320000,2760000,3920000];
+const passengers    = [9600,11400,13500,15600,18300,23400,28500,30600,22800,17400,20700,29400];
+const waitlist      = [120,180,200,220,280,350,480,520,380,260,310,560];
+const trainClass    = ["Sleeper","Sleeper","AC 3-Tier","AC 3-Tier","AC 3-Tier","AC 2-Tier","AC 2-Tier","AC 2-Tier","AC 3-Tier","AC 3-Tier","AC 1st","AC 1st"];
+const avgFare       = revenue.map((r,i) => Math.round(r/passengers[i]));
+const occupancy     = bookings.map((b,i) => +((b - cancellations[i])/b*100).toFixed(1));
+
+const GOLD  = '#f0a500'; const TEAL  = '#00d4b1';
+const RED   = '#e84141'; const BLUE  = '#3b82f6';
+const PURPLE= '#a855f7'; const WHITE = '#e8edf5';
+
+Chart.defaults.color = '#7b8fad';
+Chart.defaults.font.family = "'Noto Sans', sans-serif";
+
+const cardBg = '#161d2f';
+const gridColor = 'rgba(30,45,74,0.8)';
+
+function baseOpts(title='') {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    animation: { duration: 1200, easing: 'easeOutQuart' },
+    plugins: {
+      legend: { labels: { color: '#7b8fad', boxWidth: 12, font:{size:11} } },
+      tooltip: {
+        backgroundColor: '#0d1525', borderColor: '#f0a500', borderWidth: 1,
+        titleColor: '#f0a500', bodyColor: '#e8edf5', padding: 10,
+      }
+    },
+    scales: {
+      x: { grid:{ color: gridColor }, ticks:{ color:'#7b8fad' } },
+      y: { grid:{ color: gridColor }, ticks:{ color:'#7b8fad' } }
+    }
+  };
+}
+
+/* ─── 1. Line Plot ─── */
+new Chart(document.getElementById('c_line'), {
+  type:'line',
+  data:{
+    labels: months,
+    datasets:[
+      { label:'Bookings', data:bookings,
+        borderColor:GOLD, backgroundColor:'rgba(240,165,0,0.08)',
+        borderWidth:2.5, pointRadius:5, pointBackgroundColor:GOLD,
+        tension:0.3, fill:true },
+      { label:'Cancellations', data:cancellations,
+        borderColor:RED, backgroundColor:'rgba(232,65,65,0.05)',
+        borderWidth:2, borderDash:[6,4], pointRadius:5,
+        pointBackgroundColor:RED, tension:0.3, fill:true }
+    ]
+  },
+  options: baseOpts()
+});
+
+/* ─── 2. Scatter ─── */
+new Chart(document.getElementById('c_scatter'), {
+  type:'scatter',
+  data:{
+    datasets:[{
+      label:'Month', data: avgFare.map((f,i)=>({x:f, y:bookings[i], label:months[i]})),
+      backgroundColor: months.map((_,i)=>`hsl(${i*30},70%,60%)`),
+      borderColor:'#000', borderWidth:1, pointRadius:8
+    }]
+  },
+  options:{
+    ...baseOpts(),
+    plugins:{
+      ...baseOpts().plugins,
+      tooltip:{
+        ...baseOpts().plugins.tooltip,
+        callbacks:{
+          label: ctx => `${ctx.raw.label}: Fare ₹${ctx.raw.x}, Bookings ${ctx.raw.y}`
+        }
+      }
+    },
+    scales:{
+      x:{ ...baseOpts().scales.x, title:{display:true,text:'Avg Fare (INR)',color:'#7b8fad'} },
+      y:{ ...baseOpts().scales.y, title:{display:true,text:'Bookings',color:'#7b8fad'} }
+    }
+  }
+});
+
+/* ─── 3. Histogram ─── */
+(function(){
+  const bins = [0,500000,1000000,1500000,2000000,2500000,3000000,3500000,4500000];
+  const labels = ['0-0.5M','0.5-1M','1-1.5M','1.5-2M','2-2.5M','2.5-3M','3-3.5M','3.5-4.5M'];
+  const counts = Array(labels.length).fill(0);
+  revenue.forEach(r=>{ for(let i=0;i<bins.length-1;i++) if(r>=bins[i]&&r<bins[i+1]){counts[i]++;break;} });
+  new Chart(document.getElementById('c_hist'),{
+    type:'bar',
+    data:{ labels, datasets:[{ label:'Frequency', data:counts,
+      backgroundColor:'rgba(0,212,177,0.7)', borderColor:TEAL, borderWidth:1.5 }] },
+    options:{ ...baseOpts(), plugins:{...baseOpts().plugins,legend:{display:false}},
+      scales:{
+        x:{...baseOpts().scales.x, ticks:{color:'#7b8fad',font:{size:9}}},
+        y:{...baseOpts().scales.y, ticks:{stepSize:1}}
+      }
+    }
+  });
+})();
+
+/* ─── 4. Density (KDE approximation via line) ─── */
+(function(){
+  const pts = 60, min=2000, max=11000;
+  const xs = Array.from({length:pts},(_,i)=>min+i*(max-min)/(pts-1));
+  function gaussian(x,mu,sigma){ return Math.exp(-0.5*((x-mu)/sigma)**2)/(sigma*Math.sqrt(2*Math.PI)); }
+  const kde = xs.map(x=> bookings.reduce((s,b)=>s+gaussian(x,b,1200),0)/bookings.length);
+  new Chart(document.getElementById('c_density'),{
+    type:'line',
+    data:{ labels:xs.map(x=>Math.round(x)),
+      datasets:[{ label:'Density', data:kde,
+        borderColor:BLUE, backgroundColor:'rgba(59,130,246,0.15)',
+        borderWidth:2.5, fill:true, tension:0.4, pointRadius:0 }] },
+    options:{ ...baseOpts(), plugins:{...baseOpts().plugins,legend:{display:false}},
+      scales:{ x:{...baseOpts().scales.x, ticks:{maxTicksLimit:6,color:'#7b8fad'}},
+               y:{...baseOpts().scales.y} }
+    }
+  });
+})();
+
+/* ─── 5. Bar Chart (Revenue by Class) ─── */
+(function(){
+  const classRev = {};
+  trainClass.forEach((c,i)=>{ classRev[c]=(classRev[c]||0)+revenue[i]; });
+  const labels = Object.keys(classRev);
+  const vals   = Object.values(classRev);
+  new Chart(document.getElementById('c_bar'),{
+    type:'bar',
+    data:{ labels, datasets:[{ label:'Total Revenue (INR)', data:vals,
+      backgroundColor:[GOLD,'rgba(240,165,0,0.6)',TEAL,'rgba(0,212,177,0.6)'],
+      borderColor:[GOLD,GOLD,TEAL,TEAL], borderWidth:1.5 }] },
+    options:{ ...baseOpts(), plugins:{...baseOpts().plugins,legend:{display:false}},
+      scales:{
+        x:{...baseOpts().scales.x},
+        y:{...baseOpts().scales.y, ticks:{callback:v=>'₹'+(v/1e6).toFixed(1)+'M'}}
+      }
+    }
+  });
+})();
+
+/* ─── 6. Pie ─── */
+(function(){
+  const classBook = {};
+  trainClass.forEach((c,i)=>{ classBook[c]=(classBook[c]||0)+bookings[i]; });
+  new Chart(document.getElementById('c_pie'),{
+    type:'doughnut',
+    data:{ labels:Object.keys(classBook),
+      datasets:[{ data:Object.values(classBook),
+        backgroundColor:[GOLD,TEAL,RED,PURPLE],
+        borderColor:'#0a0e1a', borderWidth:3 }] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{position:'right', labels:{color:WHITE,boxWidth:14}},
+        tooltip:{ backgroundColor:'#0d1525', borderColor:GOLD, borderWidth:1,
+          titleColor:GOLD, bodyColor:WHITE }
+      },
+      animation:{ duration:1400, animateRotate:true }
+    }
+  });
+})();
+
+/* ─── 8. Count Plot ─── */
+(function(){
+  const counts = {};
+  trainClass.forEach(c=>{ counts[c]=(counts[c]||0)+1; });
+  new Chart(document.getElementById('c_count'),{
+    type:'bar',
+    data:{ labels:Object.keys(counts),
+      datasets:[{ label:'Months', data:Object.values(counts),
+        backgroundColor:['rgba(240,165,0,0.7)','rgba(0,212,177,0.7)','rgba(232,65,65,0.7)','rgba(168,85,247,0.7)'],
+        borderColor:[GOLD,TEAL,RED,PURPLE], borderWidth:1.5 }] },
+    options:{ ...baseOpts(), plugins:{...baseOpts().plugins,legend:{display:false}},
+      scales:{ x:{...baseOpts().scales.x}, y:{...baseOpts().scales.y,ticks:{stepSize:1}} }
+    }
+  });
+})();
+
+/* ─── 7b. Passenger Line ─── */
+new Chart(document.getElementById('c_pass'),{
+  type:'line',
+  data:{ labels:months,
+    datasets:[{ label:'Passengers', data:passengers,
+      borderColor:TEAL, backgroundColor:'rgba(0,212,177,0.1)',
+      borderWidth:2.5, pointRadius:5, pointBackgroundColor:TEAL,
+      tension:0.3, fill:true }] },
+  options: baseOpts()
+});
+
+/* ─── Occupancy Bars (animated) ─── */
+const occContainer = document.getElementById('occBars');
+months.forEach((m,i)=>{
+  const row = document.createElement('div');
+  row.className='occ-row';
+  const color = occupancy[i] > 93 ? TEAL : occupancy[i] > 89 ? GOLD : RED;
+  row.innerHTML=`
+    <div class="occ-month">${m}</div>
+    <div class="occ-track"><div class="occ-fill" data-pct="${occupancy[i]}" style="background:${color}"></div></div>
+    <div class="occ-val">${occupancy[i]}%</div>`;
+  occContainer.appendChild(row);
+});
+
+/* ─── HEATMAP ─── */
+(function(){
+  const labels = ['Sales','Revenue','Cancel.','Waitlist','Pass.'];
+  const corr = [
+    [1.00, 1.00, 0.99, 0.97, 1.00],
+    [1.00, 1.00, 0.99, 0.97, 1.00],
+    [0.99, 0.99, 1.00, 0.96, 0.99],
+    [0.97, 0.97, 0.96, 1.00, 0.97],
+    [1.00, 1.00, 0.99, 0.97, 1.00],
+  ];
+  function corrColor(v){
+    if(v>=0){
+      const r=Math.round(180+v*75), g=Math.round(30+v*20), b=Math.round(30+v*20);
+      return `rgb(${r},${g},${b})`;
+    } else {
+      const t=-v, r=Math.round(30+t*20), g=Math.round(80+t*60), b=Math.round(180+t*75);
+      return `rgb(${r},${g},${b})`;
+    }
+  }
+  function textColor(v){ return Math.abs(v)>0.5?'#fff':'#ccc'; }
+
+  const container = document.getElementById('heatmapContainer');
+  const grid = document.createElement('div');
+  grid.className='heatmap-grid';
+
+  // header row
+  grid.appendChild(Object.assign(document.createElement('div'),{className:'hm-label'}));
+  labels.forEach(l=>{
+    const h=document.createElement('div'); h.className='hm-header';
+    h.textContent=l; grid.appendChild(h);
+  });
+
+  corr.forEach((row,ri)=>{
+    const lbl=document.createElement('div');
+    lbl.className='hm-label'; lbl.textContent=labels[ri];
+    grid.appendChild(lbl);
+    row.forEach((v,ci)=>{
+      const cell=document.createElement('div');
+      cell.className='hm-cell';
+      cell.style.background=corrColor(v);
+      cell.style.color=textColor(v);
+      cell.textContent=v.toFixed(2);
+      cell.title=`${labels[ri]} × ${labels[ci]}: ${v.toFixed(3)}`;
+      grid.appendChild(cell);
+    });
+  });
+  container.appendChild(grid);
+})();
+
+/* ─── DATA TABLE ─── */
+(function(){
+  const tbl = document.getElementById('dataTable');
+  const cols = ['Month','Bookings','Cancellations','Revenue','Passengers','Avg Fare','Occupancy%','Train Class','Waitlist'];
+  const thead = tbl.createTHead();
+  const hrow = thead.insertRow();
+  cols.forEach(c=>{ const th=document.createElement('th'); th.textContent=c; hrow.appendChild(th); });
+  const tbody = tbl.createTBody();
+  months.forEach((m,i)=>{
+    const r=tbody.insertRow();
+    const occ = occupancy[i];
+    const badge = occ>93?'bg-green':occ>89?'bg-yellow':'bg-red';
+    const cls = trainClass[i];
+    const clsBadge = cls==='Sleeper'?'bg-green':cls==='AC 3-Tier'?'bg-yellow':cls==='AC 2-Tier'?'bg-red':'bg-green';
+    [m, bookings[i].toLocaleString(), cancellations[i].toLocaleString(),
+     '₹'+revenue[i].toLocaleString(), passengers[i].toLocaleString(),
+     '₹'+avgFare[i],
+     `<span class="badge-pill ${badge}">${occ}%</span>`,
+     `<span class="badge-pill ${clsBadge}">${cls}</span>`,
+     waitlist[i]
+    ].forEach((val,j)=>{
+      const td=r.insertCell();
+      td.innerHTML=val;
+    });
+  });
+})();
+
+/* ─── 3D Plot (isometric projection) ─── */
+(function(){
+  const svg = document.getElementById('svg3d');
+  const W=svg.clientWidth||800, H=300;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+
+  // Axes labels
+  function iso(x,y,z, sx=0.6, sy=0.4, sz=0.7){
+    const px = W/2 + (x - z)*sx*50;
+    const py = H*0.75 - y*sy*50 + (x + z)*sy*25;
+    return {px, py};
+  }
+
+  // Draw axis lines
+  function line(x1,y1,x2,y2,color='#1e2d4a',w=1){
+    const el=document.createElementNS('http://www.w3.org/2000/svg','line');
+    el.setAttribute('x1',x1); el.setAttribute('y1',y1);
+    el.setAttribute('x2',x2); el.setAttribute('y2',y2);
+    el.setAttribute('stroke',color); el.setAttribute('stroke-width',w);
+    svg.appendChild(el); return el;
+  }
+  function text(x,y,content,color='#7b8fad',size=10){
+    const el=document.createElementNS('http://www.w3.org/2000/svg','text');
+    el.setAttribute('x',x); el.setAttribute('y',y);
+    el.setAttribute('fill',color); el.setAttribute('font-size',size);
+    el.setAttribute('font-family','Space Mono, monospace');
+    el.setAttribute('text-anchor','middle');
+    el.textContent=content; svg.appendChild(el); return el;
+  }
+
+  // Normalize data
+  const fareN   = avgFare.map(v=>(v-Math.min(...avgFare))/(Math.max(...avgFare)-Math.min(...avgFare))*4);
+  const bookN   = bookings.map(v=>(v-Math.min(...bookings))/(Math.max(...bookings)-Math.min(...bookings))*4);
+  const revN    = revenue.map(v=>(v-Math.min(...revenue))/(Math.max(...revenue)-Math.min(...revenue))*3);
+
+  // grid lines
+  for(let t=0;t<=4;t++){
+    const a=iso(t,0,0), b=iso(t,0,4);
+    line(a.px,a.py,b.px,b.py,'rgba(30,45,74,0.6)');
+    const c=iso(0,0,t), d=iso(4,0,t);
+    line(c.px,c.py,d.px,d.py,'rgba(30,45,74,0.6)');
+  }
+  // axes
+  const o=iso(0,0,0), xa=iso(4.5,0,0), ya=iso(0,3.5,0), za=iso(0,0,4.5);
+  line(o.px,o.py,xa.px,xa.py,GOLD,2);
+  line(o.px,o.py,ya.px,ya.py,TEAL,2);
+  line(o.px,o.py,za.px,za.py,'#a855f7',2);
+  text(xa.px,xa.py+14,'Avg Fare',GOLD,10);
+  text(ya.px-30,ya.py,'Bookings',TEAL,10);
+  text(za.px,za.py+14,'Revenue','#a855f7',10);
+
+  // month colors
+  const colors30 = months.map((_,i)=>`hsl(${i*30},70%,60%)`);
+
+  // points
+  fareN.forEach((fx,i)=>{
+    const bx=bookN[i], rx=revN[i];
+    const {px,py}=iso(fx,rx,bx);
+    const r=7;
+    const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx',px); circle.setAttribute('cy',py);
+    circle.setAttribute('r',r);
+    circle.setAttribute('fill',colors30[i]);
+    circle.setAttribute('stroke','#0a0e1a'); circle.setAttribute('stroke-width',1.5);
+    circle.style.cursor='pointer';
+    // tooltip via title
+    const title=document.createElementNS('http://www.w3.org/2000/svg','title');
+    title.textContent=`${months[i]}: Fare ₹${avgFare[i]} | Bookings ${bookings[i]} | Revenue ₹${(revenue[i]/1e6).toFixed(2)}M`;
+    circle.appendChild(title);
+    // hover
+    circle.addEventListener('mouseenter',()=>circle.setAttribute('r',r+3));
+    circle.addEventListener('mouseleave',()=>circle.setAttribute('r',r));
+    svg.appendChild(circle);
+
+    const lbl=document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x',px); lbl.setAttribute('y',py-r-3);
+    lbl.setAttribute('fill',colors30[i]); lbl.setAttribute('font-size',9);
+    lbl.setAttribute('font-family','Space Mono, monospace');
+    lbl.setAttribute('text-anchor','middle');
+    lbl.textContent=months[i]; svg.appendChild(lbl);
+  });
+})();
+
+/* ─── KPI Counter animation ─── */
+function animateCount(el, target, prefix='', suffix='', duration=1800){
+  const start=performance.now();
+  function step(now){
+    const p=Math.min((now-start)/duration,1);
+    const ease=1-Math.pow(1-p,4);
+    const val=Math.round(ease*target);
+    el.textContent = prefix + val.toLocaleString() + suffix;
+    if(p<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+// Trigger on scroll into view
+const kpis = document.querySelectorAll('.kpi-val[data-target]');
+const io = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      const el=e.target;
+      const t=+el.dataset.target;
+      const prefix = el.id==='kpiRev' ? '₹' : '';
+      animateCount(el, t, prefix);
+      el.style.opacity=1;
+      io.unobserve(el);
+    }
+  });
+},{threshold:0.3});
+kpis.forEach(k=>io.observe(k));
+
+/* Occupancy bar animation */
+const oio = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      document.querySelectorAll('.occ-fill[data-pct]').forEach(bar=>{
+        setTimeout(()=>bar.style.width=bar.dataset.pct+'%', 100);
+      });
+      oio.unobserve(e.target);
+    }
+  });
+},{threshold:0.3});
+oio.observe(document.getElementById('occBars'));
+</script>
+</body>
+</html>
